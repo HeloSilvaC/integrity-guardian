@@ -2,23 +2,20 @@
 import json
 import os
 import sys
-from datetime import datetime
 
 from src import codigos
 from src.varredura import listar_arquivos
 from src.hashing import calcular_hash
-from src.referencia import salvar_referencia, carregar_referencia, referencia_foi_alterada
+from src.referencia import salvar_referencia, carregar_referencia
 from src.comparacao import comparar
 from src.relatorio import mostrar_relatorio
 from src.log import registrar_log
-from src.diferencas import data_modificacao, guardar_copias, descrever_alteracao
 
 # a referência e o log ficam na pasta do projeto, não importa de onde o comando é chamado
 PASTA_PROJETO = os.path.dirname(os.path.abspath(__file__))
 PASTA_GUARDIAO = os.path.join(PASTA_PROJETO, ".guardiao")
 ARQUIVO_REFERENCIA = os.path.join(PASTA_GUARDIAO, "referencia.json")
 ARQUIVO_LOG = os.path.join(PASTA_GUARDIAO, "guardiao.log")
-PASTA_COPIAS = os.path.join(PASTA_GUARDIAO, "copias")
 
 USO = "Uso: ./guardiao cadastrar <diretorio> [--forcar]\n     ./guardiao verificar <diretorio>"
 
@@ -39,9 +36,7 @@ def esta_dentro_de(caminho, pasta):
 
 
 def calcular_hashes(diretorio):
-    """Devolve um dicionário {caminho relativo: hash}, uma lista com os
-    arquivos que não deu para ler e uma lista com as pastas que não
-    deu para abrir."""
+    """Devolve hashes dos arquivos e os caminhos inacessíveis."""
     hashes = {}
     inacessiveis = []
 
@@ -81,23 +76,16 @@ def cadastrar(diretorio, forcar):
 
     arquivos = {}
     for caminho in hashes:
-        caminho_completo = os.path.join(diretorio, caminho)
         arquivos[caminho] = {
             "nome": os.path.basename(caminho),
             "hash": hashes[caminho],
-            "tamanho": os.path.getsize(caminho_completo),
-            "modificado_em": data_modificacao(caminho_completo),
         }
 
     dados = {
         "diretorio": os.path.abspath(diretorio),
-        "data": datetime.now().strftime("%d/%m/%Y %H:%M:%S"),
         "arquivos": arquivos,
     }
     salvar_referencia(dados, ARQUIVO_REFERENCIA)
-
-    # guarda uma cópia dos arquivos de texto para mostrar o que mudou depois
-    guardar_copias(diretorio, hashes, PASTA_COPIAS)
 
     print(f"Referência cadastrada com {len(arquivos)} arquivo(s).")
     print(f"Salva em: {ARQUIVO_REFERENCIA}")
@@ -108,24 +96,22 @@ def verificar(diretorio):
     if not os.path.exists(ARQUIVO_REFERENCIA):
         return erro("nenhuma referência cadastrada. Rode antes: ./guardiao cadastrar <diretorio>")
 
-    if referencia_foi_alterada(ARQUIVO_REFERENCIA):
-        return erro("a referência foi alterada fora do guardião, não dá para confiar nela.")
-
     try:
         dados = carregar_referencia(ARQUIVO_REFERENCIA)
-    except json.JSONDecodeError:
+        referencia = dados["arquivos"]
+        diretorio_referencia = dados["diretorio"]
+    except (OSError, json.JSONDecodeError, KeyError, TypeError):
         return erro("o arquivo de referência está corrompido.")
 
-    if dados["diretorio"] != os.path.abspath(diretorio):
-        return erro(f"a referência foi cadastrada para outro diretório: {dados['diretorio']}")
+    if diretorio_referencia != os.path.abspath(diretorio):
+        return erro(f"a referência foi cadastrada para outro diretório: {diretorio_referencia}")
 
-    # monta o dicionário {caminho: hash} da referência
-    referencia = {}
-    for caminho in dados["arquivos"]:
-        referencia[caminho] = dados["arquivos"][caminho]["hash"]
+    hashes_referencia = {
+        caminho: arquivo["hash"] for caminho, arquivo in referencia.items()
+    }
 
     atual, inacessiveis, pastas_com_erro = calcular_hashes(diretorio)
-    modificados, novos, removidos = comparar(referencia, atual)
+    modificados, novos, removidos = comparar(hashes_referencia, atual)
 
     # arquivo que existe mas não deu para ler não foi removido.
     # o mesmo vale para os arquivos de uma pasta que não deu para abrir:
@@ -156,12 +142,8 @@ def verificar(diretorio):
 
     inacessiveis = sorted(inacessiveis)
 
-    # para cada arquivo modificado, descobre o que mudou nele
-    detalhes = {}
-    for caminho in modificados:
-        detalhes[caminho] = descrever_alteracao(diretorio, caminho, dados["arquivos"][caminho], PASTA_COPIAS)
-
-    mostrar_relatorio(len(atual), modificados, novos, removidos, inacessiveis, detalhes)
+    total_analisados = len(atual) + sum(not caminho.endswith("/") for caminho in inacessiveis)
+    mostrar_relatorio(total_analisados, modificados, novos, removidos, inacessiveis)
 
     resumo = f"{len(modificados)} modificado(s), {len(novos)} novo(s), {len(removidos)} removido(s)"
     if len(inacessiveis) > 0:

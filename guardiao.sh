@@ -33,13 +33,7 @@ if [ -z "$diretorio" ]; then
     exit 2
 fi
 
-# 2. se o diretório não existe -> avisar e sair com erro
-if [ ! -d "$diretorio" ]; then
-    echo "Erro: diretório '$diretorio' não encontrado." >&2
-    exit 2
-fi
-
-# 3. chamar o guardião
+# 2. chamar o guardião
 if [ "$comando" = "cadastrar" ]; then
     echo "Cadastrando referência de '$diretorio'..."
 else

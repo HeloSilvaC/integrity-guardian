@@ -1,16 +1,12 @@
-def mostrar_lista(titulo, simbolo, arquivos, detalhes={}):
-    if len(arquivos) > 0:
+def mostrar_lista(titulo, simbolo, arquivos):
+    if arquivos:
         print(f"{titulo}:")
         for caminho in arquivos:
             print(f"  {simbolo} {caminho}")
-            # se tiver detalhes do que mudou, mostra embaixo do arquivo
-            if caminho in detalhes:
-                for linha in detalhes[caminho]:
-                    print(f"      {linha}")
         print()
 
 
-def mostrar_relatorio(analisados, modificados, novos, removidos, inacessiveis, detalhes):
+def mostrar_relatorio(analisados, modificados, novos, removidos, inacessiveis):
     print("Verificação concluída.")
     print()
     print(f"Arquivos analisados: {analisados}")
@@ -21,7 +17,7 @@ def mostrar_relatorio(analisados, modificados, novos, removidos, inacessiveis, d
         print(f"Arquivos inacessíveis: {len(inacessiveis)}")
     print()
 
-    mostrar_lista("Modificados", "~", modificados, detalhes)
+    mostrar_lista("Modificados", "~", modificados)
     mostrar_lista("Novos", "+", novos)
     mostrar_lista("Removidos", "-", removidos)
     mostrar_lista("Inacessíveis (não foi possível ler)", "!", inacessiveis)
